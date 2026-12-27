@@ -26,22 +26,16 @@ jobs:
           node-version: 20
           registry-url: https://registry.npmjs.org
 
-      # npm workspace 在 CI 干净环境有平台二进制 bug（npm/cli#4828）
-      # + workspace 图 edgesOut 崩溃——逐包独立安装绕开两个问题
-      - name: 安装依赖（逐包独立）
+      - name: 安装依赖
         run: |
-          for pkg in print-core print-canvas print-common; do
-            cd "packages/$pkg"
-            rm -rf node_modules package-lock.json
-            npm install --no-package-lock
-            cd ../..
-          done
+          rm -rf node_modules package-lock.json
+          npm install --no-package-lock --no-audit --no-fund
 
       - name: 构建
         run: |
-          cd packages/print-core && npx vite build && npx vue-tsc -p tsconfig.build.json && cd ../..
-          cd packages/print-canvas && npx vite build && npx vue-tsc -p tsconfig.build.json && node ../../scripts/inject-license-banner.mjs dist && cd ../..
-          cd packages/print-common && npm run build && cd ../..
+          npm run build -w @go-wind/print-core
+          npm run build -w @go-wind/print-canvas
+          npm run build -w @go-wind/print-common
 
       - name: 校验标签与包版本一致
         run: |
