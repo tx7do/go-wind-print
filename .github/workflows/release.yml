@@ -31,8 +31,8 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
           ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
         run: |
-          rm -rf node_modules package-lock.json packages/*/node_modules
           npm install --no-audit --no-fund
+          npm install --no-save @rollup/rollup-linux-x64-gnu@4.63.1
 
       - name: 构建
         run: |
