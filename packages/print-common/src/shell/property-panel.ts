@@ -460,7 +460,7 @@ export function renderPropertyPanel(ctx: ShellCtx) {
       ]),
     ])
   }
-  const tab = el ? st.propTab : 'page'
+  const tab = st.propTab
   return h('div', { class: 'property-panel' }, [
     h('div', { class: 'prop-head' }, [
       h('span', { class: 'prop-title', text: '属性台' }),
