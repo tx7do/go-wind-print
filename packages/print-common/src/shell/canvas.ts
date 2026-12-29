@@ -15,8 +15,6 @@ export interface CanvasUI {
   contextMenu: { visible: boolean; x: number; y: number; flipX: number; flipY: number; targetId: string | null }
   guidePreview: { type: 'vertical' | 'horizontal'; position: number } | null
   zoneResizing: 'header' | 'footer' | null
-  scrollX: number
-  scrollY: number
 }
 
 /** 三区矩形（mm，纸面坐标系）：上边距→页眉→内容→页脚→下边距（同 CanvasPaper.zoneRectsMM） */
@@ -198,24 +196,6 @@ export function renderCanvasArea(ctx: ShellCtx, ui: CanvasUI) {
     ]),
   ]
 
-  if (s.showRuler) {
-    nodes.push(h('div', { class: 'ruler-overlay', style: { transform: `translate(${ui.scrollX}px, ${ui.scrollY}px)` } }, [
-      h('div', { class: 'ruler-corner' }),
-      h('canvas', {
-        class: 'pd-ruler is-horizontal',
-        dataset: { ruler: 'horizontal' },
-        style: { width: `${ui.geom.viewW}px`, height: '20px' },
-        onMousedown: (ev: Event) => ctx.fire('ruler-mousedown', { event: ev as MouseEvent, orientation: 'horizontal' }),
-      }),
-      h('canvas', {
-        class: 'pd-ruler is-vertical',
-        dataset: { ruler: 'vertical' },
-        style: { width: '20px', height: `${ui.geom.viewH}px` },
-        onMousedown: (ev: Event) => ctx.fire('ruler-mousedown', { event: ev as MouseEvent, orientation: 'vertical' }),
-      }),
-    ]))
-  }
-
   if (ui.guidePreview) {
     nodes.push(h('div', {
       class: `ruler-guide-preview guide-${ui.guidePreview.type}`,
@@ -256,7 +236,7 @@ export function renderCanvasArea(ctx: ShellCtx, ui: CanvasUI) {
       ]))
   }
 
-  return h('div', {
+  const canvasArea = h('div', {
     class: 'canvas-area',
     dataset: { test: 'canvas-area' },
     onDragover: (ev: Event) => ev.preventDefault(),
@@ -268,6 +248,27 @@ export function renderCanvasArea(ctx: ShellCtx, ui: CanvasUI) {
     onScroll: (ev: Event) => ctx.fire('scroll', ev as Event),
     onContextmenu: (ev: Event) => { ev.preventDefault(); ctx.fire('canvas-contextmenu', ev as MouseEvent) },
   }, nodes.filter(Boolean) as never)
+
+  const wrapChildren: unknown[] = [canvasArea]
+  if (s.showRuler) {
+    wrapChildren.push(h('div', { class: 'ruler-overlay' }, [
+      h('div', { class: 'ruler-corner' }),
+      h('canvas', {
+        class: 'pd-ruler is-horizontal',
+        dataset: { ruler: 'horizontal' },
+        style: { width: `${ui.geom.viewW}px`, height: '20px' },
+        onMousedown: (ev: Event) => ctx.fire('ruler-mousedown', { event: ev as MouseEvent, orientation: 'horizontal' }),
+      }),
+      h('canvas', {
+        class: 'pd-ruler is-vertical',
+        dataset: { ruler: 'vertical' },
+        style: { width: '20px', height: `${ui.geom.viewH}px` },
+        onMousedown: (ev: Event) => ctx.fire('ruler-mousedown', { event: ev as MouseEvent, orientation: 'vertical' }),
+      }),
+    ]))
+  }
+
+  return h('div', { class: 'canvas-area-wrap' }, wrapChildren as never)
 }
 
 function menuItem(ctx: ShellCtx, menu: CanvasUI['contextMenu'], label: string, action: string, disabled = false, arg?: unknown) {

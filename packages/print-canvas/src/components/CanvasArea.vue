@@ -1,43 +1,94 @@
 <template>
-  <div
-    ref="rootRef"
-    class="canvas-area"
-    @dragover.prevent
-    @drop="onDrop"
-    @mousedown="onCanvasMouseDown"
-    @mousemove="onMouseMove"
-    @mouseleave="onMouseLeave"
-    @wheel="onWheel"
-    @scroll="onScroll"
-    @contextmenu.prevent="onContextMenu"
-  >
-    <div class="canvas-scroll">
-      <CanvasPaper
-        :template-data="templateData"
-        :runtime-elements="elements"
-        :design-mode="true"
-        :print-data="[]"
-        :scale="scale"
-        :show-grid="showGrid"
-        :snap-to-grid="snapToGrid"
-        :show-table-ghost-border="showTableGhostBorder"
-        :guides="guides"
-        @select="onSelectElement"
-        @guide-move="(id: string, p: number) => $emit('guide-move', id, p)"
-        @guide-remove="(id: string) => $emit('guide-remove', id)"
-        @drag-start="$emit('drag-start')"
-        @drag-stop="$emit('drag-stop')"
-        @dblclick-element="(id: string) => $emit('dblclick-element', id)"
-        @dblclick-cell="(id: string, r: number, c: number) => $emit('dblclick-cell', id, r, c)"
-        @contextmenu="(id: string, e: MouseEvent) => onContextMenu(e, id)"
-        @zone-height-change="(zone: 'header' | 'footer', h: number) => $emit('zone-height-change', zone, h)"
-        @zone-height-commit="(zone: 'header' | 'footer') => $emit('zone-height-commit', zone)"
-        @clone-element="(el, pos) => $emit('clone-element', el, pos)"
+  <div class="canvas-area-wrap">
+    <div
+      ref="rootRef"
+      class="canvas-area"
+      @dragover.prevent
+      @drop="onDrop"
+      @mousedown="onCanvasMouseDown"
+      @mousemove="onMouseMove"
+      @mouseleave="onMouseLeave"
+      @wheel="onWheel"
+      @scroll="onScroll"
+      @contextmenu.prevent="onContextMenu"
+    >
+      <div class="canvas-scroll">
+        <CanvasPaper
+          :template-data="templateData"
+          :runtime-elements="elements"
+          :design-mode="true"
+          :print-data="[]"
+          :scale="scale"
+          :show-grid="showGrid"
+          :snap-to-grid="snapToGrid"
+          :show-table-ghost-border="showTableGhostBorder"
+          :guides="guides"
+          @select="onSelectElement"
+          @guide-move="(id: string, p: number) => $emit('guide-move', id, p)"
+          @guide-remove="(id: string) => $emit('guide-remove', id)"
+          @drag-start="$emit('drag-start')"
+          @drag-stop="$emit('drag-stop')"
+          @dblclick-element="(id: string) => $emit('dblclick-element', id)"
+          @dblclick-cell="(id: string, r: number, c: number) => $emit('dblclick-cell', id, r, c)"
+          @contextmenu="(id: string, e: MouseEvent) => onContextMenu(e, id)"
+          @zone-height-change="(zone: 'header' | 'footer', h: number) => $emit('zone-height-change', zone, h)"
+          @zone-height-commit="(zone: 'header' | 'footer') => $emit('zone-height-commit', zone)"
+          @clone-element="(el, pos) => $emit('clone-element', el, pos)"
+        />
+      </div>
+
+      <!-- 从标尺拖出参考线时的预览虚线（fixed 定位） -->
+      <div
+        v-if="guidePreview"
+        class="ruler-guide-preview"
+        :class="`guide-${guidePreview.type}`"
+        :style="guidePreviewStyle"
       />
+
+      <!-- 框选选框 -->
+      <div
+        v-if="marquee.visible"
+        class="marquee-selection"
+        :style="{
+          left: marquee.x + 'px',
+          top: marquee.y + 'px',
+          width: marquee.w + 'px',
+          height: marquee.h + 'px',
+        }"
+      />
+
+      <!-- 右键菜单：fixed 定位脱离滚动容器，避免撑大 scrollWidth/Height 触发滚动条 -->
+      <div
+        v-if="contextMenu.visible"
+        ref="contextMenuRef"
+        class="context-menu"
+        @mousedown.stop
+        :style="{
+          left: (contextMenu.x + contextMenu.flipX) + 'px',
+          top: (contextMenu.y + contextMenu.flipY) + 'px',
+        }"
+      >
+        <template v-if="contextMenu.targetId">
+          <div class="context-menu-item" @click="emitAction('copy')">复制</div>
+          <div class="context-menu-item" @click="emitAction('cut')">剪切</div>
+          <div class="context-menu-item" :class="{ disabled: !hasClipboard }" @click="emitAction('paste')">粘贴</div>
+          <div class="context-menu-item" @click="emitAction('delete')">删除</div>
+          <div class="context-menu-sep" />
+          <div class="context-menu-item" @click="emitAction('move-layer', 'top')">置顶</div>
+          <div class="context-menu-item" @click="emitAction('move-layer', 'up')">上移</div>
+          <div class="context-menu-item" @click="emitAction('move-layer', 'down')">下移</div>
+          <div class="context-menu-item" @click="emitAction('move-layer', 'bottom')">置底</div>
+        </template>
+        <template v-else>
+          <div class="context-menu-item" :class="{ disabled: !hasClipboard }" @click="handlePaste">粘贴</div>
+          <div class="context-menu-item" @click="handleSelectAll">全选</div>
+          <div class="context-menu-item" @click="handleClearSelection">取消选择</div>
+        </template>
+      </div>
     </div>
 
-    <!-- 视口固定式标尺：不随纸张滚动/缩放，刻度随滚动平移 -->
-    <div v-if="showRuler" class="ruler-overlay" :style="overlayStyle">
+    <!-- 视口固定式标尺：置于滚动容器之外，避免合成器异步滚动时 transform 补偿滞后导致拉开缝隙 -->
+    <div v-if="showRuler" class="ruler-overlay">
       <div class="ruler-corner" />
       <Ruler
         orientation="horizontal"
@@ -59,54 +110,6 @@
         @add-guide="(t: 'vertical' | 'horizontal', p: number) => emit('add-guide', t, p)"
         @guide-dragging="(mm: number | null) => onGuideDragging('horizontal', mm)"
       />
-    </div>
-    <!-- 从标尺拖出参考线时的预览虚线（fixed 定位，不能放进带 transform 的 overlay） -->
-    <div
-      v-if="guidePreview"
-      class="ruler-guide-preview"
-      :class="`guide-${guidePreview.type}`"
-      :style="guidePreviewStyle"
-    />
-
-    <!-- 框选选框 -->
-    <div
-      v-if="marquee.visible"
-      class="marquee-selection"
-      :style="{
-        left: marquee.x + 'px',
-        top: marquee.y + 'px',
-        width: marquee.w + 'px',
-        height: marquee.h + 'px',
-      }"
-    />
-
-    <!-- 右键菜单：fixed 定位脱离滚动容器，避免撑大 scrollWidth/Height 触发滚动条 -->
-    <div
-      v-if="contextMenu.visible"
-      ref="contextMenuRef"
-      class="context-menu"
-      @mousedown.stop
-      :style="{
-        left: (contextMenu.x + contextMenu.flipX) + 'px',
-        top: (contextMenu.y + contextMenu.flipY) + 'px',
-      }"
-    >
-      <template v-if="contextMenu.targetId">
-        <div class="context-menu-item" @click="emitAction('copy')">复制</div>
-        <div class="context-menu-item" @click="emitAction('cut')">剪切</div>
-        <div class="context-menu-item" :class="{ disabled: !hasClipboard }" @click="emitAction('paste')">粘贴</div>
-        <div class="context-menu-item" @click="emitAction('delete')">删除</div>
-        <div class="context-menu-sep" />
-        <div class="context-menu-item" @click="emitAction('move-layer', 'top')">置顶</div>
-        <div class="context-menu-item" @click="emitAction('move-layer', 'up')">上移</div>
-        <div class="context-menu-item" @click="emitAction('move-layer', 'down')">下移</div>
-        <div class="context-menu-item" @click="emitAction('move-layer', 'bottom')">置底</div>
-      </template>
-      <template v-else>
-        <div class="context-menu-item" :class="{ disabled: !hasClipboard }" @click="handlePaste">粘贴</div>
-        <div class="context-menu-item" @click="handleSelectAll">全选</div>
-        <div class="context-menu-item" @click="handleClearSelection">取消选择</div>
-      </template>
     </div>
   </div>
 </template>
@@ -178,11 +181,6 @@ const paperHeightMM = computed(() => getPaperDimensions(props.templateData).heig
 const rulerGeom = reactive({ originX: 0, originY: 0, viewW: 0, viewH: 0, paperScale: 1 })
 /** 鼠标相对各尺条起点的屏幕位置，驱动尺上指示线 */
 const rulerCursor = reactive<{ x: number | null; y: number | null }>({ x: null, y: null })
-/** 滚动偏移：绝对定位的标尺层会随滚动内容移动，用同向 transform 补偿以保持视口固定 */
-const scrollPos = reactive({ x: 0, y: 0 })
-const overlayStyle = computed(() => ({
-  transform: `translate(${scrollPos.x}px, ${scrollPos.y}px)`,
-}))
 
 function measureRuler() {
   const area = rootRef.value
@@ -205,8 +203,6 @@ function measureRuler() {
 }
 
 function onScroll() {
-  scrollPos.x = rootRef.value?.scrollLeft ?? 0
-  scrollPos.y = rootRef.value?.scrollTop ?? 0
   measureRuler()
 }
 
@@ -613,6 +609,14 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.canvas-area-wrap {
+  flex: 1;
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
 .canvas-area {
   flex: 1;
   /* 横向：常驻滚动条轨道预留占位；竖向：用 scrollbar-gutter 预留槽位

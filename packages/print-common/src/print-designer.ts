@@ -111,7 +111,6 @@ export class PrintDesignerElement extends HTMLElement {
   private roArea: HTMLElement | null = null
   /** 工具栏收纳的尺寸驱动源：容器宽度变化不触发重绘，需观察器重跑后置遍 */
   private toolbarRo: ResizeObserver | null = null
-  private scrollPos = { x: 0, y: 0 }
   private marquee = { visible: false, x: 0, y: 0, w: 0, h: 0 }
   private menu = { visible: false, x: 0, y: 0, flipX: 0, flipY: 0, targetId: null as string | null }
   private guidePreview: { type: 'vertical' | 'horizontal'; position: number } | null = null
@@ -460,8 +459,6 @@ export class PrintDesignerElement extends HTMLElement {
       contextMenu: this.menu,
       guidePreview: this.guidePreview,
       zoneResizing: this.zoneResizing,
-      scrollX: this.scrollPos.x,
-      scrollY: this.scrollPos.y,
     }
   }
 
@@ -538,8 +535,8 @@ export class PrintDesignerElement extends HTMLElement {
     const measured = pr.width / mmToPx(this.store.paperSize.width)
     this.geom = {
       paperScale: Math.abs(measured - target) < 0.002 ? target : measured,
-      originX: pr.left - ar.left - RULER_THICK + this.scrollPos.x,
-      originY: pr.top - ar.top - RULER_THICK + this.scrollPos.y,
+      originX: pr.left - ar.left - RULER_THICK,
+      originY: pr.top - ar.top - RULER_THICK,
       viewW: area.clientWidth - RULER_THICK,
       viewH: area.clientHeight - RULER_THICK,
     }
@@ -1053,11 +1050,7 @@ export class PrintDesignerElement extends HTMLElement {
   }
 
   private onScroll() {
-    const area = this.root.querySelector<HTMLElement>('.canvas-area')
-    if (area) {
-      this.scrollPos = { x: area.scrollLeft, y: area.scrollTop }
-      this.syncRulers()
-    }
+    this.syncRulers()
   }
 
   // ─── 全局指针移动：拖拽 / 缩放 / 吸附 ───
